@@ -1,0 +1,665 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShipDB · 船籍续期事务控制台</title>
+<style>
+  :root {
+    --bg:#0f172a; --panel:#ffffff; --panel-2:#f8fafc; --ink:#0f172a; --muted:#64748b;
+    --line:#e2e8f0; --accent:#2563eb; --accent-soft:#dbeafe; --green:#16a34a; --green-soft:#dcfce7;
+    --red:#dc2626; --red-soft:#fee2e2; --orange:#ea580c; --orange-soft:#ffedd5; --purple:#9333ea;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+         background:#eef2f7; color:var(--ink); font-size:14px; }
+  header.top { background:linear-gradient(120deg,#0b2a6b,#1d4ed8 60%,#0e7490); color:#fff; padding:14px 22px; display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+  header.top h1 { font-size:18px; margin:0; font-weight:700; letter-spacing:.5px; }
+  header.top .sub { font-size:12px; opacity:.85; margin-top:2px; }
+  header.top .spacer { flex:1; }
+  .hbtn { background:rgba(255,255,255,.14); color:#fff; border:1px solid rgba(255,255,255,.35); padding:8px 14px; border-radius:8px; cursor:pointer; font-size:13px; font-weight:600; }
+  .hbtn:hover { background:rgba(255,255,255,.26); }
+  .hbtn.primary { background:#fff; color:#1d4ed8; border-color:#fff; }
+  .health { font-size:12px; background:rgba(0,0,0,.25); padding:5px 10px; border-radius:999px; display:flex; gap:6px; align-items:center; }
+  .dot { width:8px; height:8px; border-radius:50%; background:#4ade80; box-shadow:0 0 6px #4ade80; }
+  .dot.wait { background:#f87171; box-shadow:0 0 6px #f87171; }
+  #demo-bar { display:none; background:#fff7ed; border-bottom:2px solid #fdba74; padding:10px 22px; font-size:13px; }
+  #demo-bar .db-log { margin-top:6px; color:#7c2d12; font-family:var(--mono); font-size:12px; white-space:pre-wrap; }
+  #demo-bar button { margin-right:8px; margin-top:6px; }
+  main { display:grid; grid-template-columns: minmax(0,1fr) 440px; gap:16px; padding:16px 22px 40px; align-items:start; }
+  .col-head { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+  .col-head h2 { font-size:15px; margin:0; }
+  .col-head .spacer { flex:1; }
+  .btn { background:var(--accent); color:#fff; border:0; border-radius:7px; padding:7px 12px; font-size:13px; font-weight:600; cursor:pointer; }
+  .btn:hover { filter:brightness(1.08); }
+  .btn.ghost { background:#fff; color:var(--accent); border:1px solid var(--accent); }
+  .btn.sm { padding:3px 8px; font-size:12px; border-radius:6px; }
+  .btn.danger { background:var(--red); }
+  .btn:disabled { opacity:.5; cursor:not-allowed; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; margin-bottom:14px; box-shadow:0 1px 3px rgba(15,23,42,.06); overflow:hidden; }
+  .card.busy { border-color:#f59e0b; box-shadow:0 0 0 2px rgba(245,158,11,.18); }
+  .card-head { display:flex; align-items:center; gap:8px; padding:10px 14px; background:var(--panel-2); border-bottom:1px solid var(--line); }
+  .sid { font-weight:700; font-family:var(--mono); }
+  .badge { font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; }
+  .badge.tx { background:var(--accent-soft); color:#1d4ed8; }
+  .badge.auto { background:#e2e8f0; color:#475569; }
+  .badge.busy { background:var(--orange-soft); color:var(--orange); }
+  .badge.hold { background:var(--purple); color:#fff; }
+  .badge.fu { background:var(--red-soft); color:var(--red); }
+  .badge.scroll { background:var(--green-soft); color:var(--green); }
+  .card-head .spacer { flex:1; }
+  .icon-btn { border:0; background:transparent; cursor:pointer; color:var(--muted); font-size:15px; padding:2px 6px; border-radius:6px; }
+  .icon-btn:hover { background:var(--red-soft); color:var(--red); }
+  .card-body { padding:12px 14px; }
+  .label { font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:1px; margin:10px 0 5px; }
+  .label:first-child { margin-top:0; }
+  .sp-stack { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .sp-chip { background:var(--accent-soft); color:#1e40af; border:1px solid #bfdbfe; border-radius:6px; padding:2px 8px; font-family:var(--mono); font-size:12px; }
+  .sp-chip b { color:#1d4ed8; }
+  .sp-arrow { color:var(--muted); }
+  .muted { color:var(--muted); font-size:12px; }
+  .lock-row { font-family:var(--mono); font-size:12px; background:#fef2f2; border:1px solid #fecaca; color:#991b1b; border-radius:6px; padding:3px 8px; margin-bottom:4px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .lock-row .since { color:#7f1d1d; font-family:inherit; opacity:.85; }
+  .cur { border:1px solid var(--line); border-radius:9px; padding:8px 10px; margin-bottom:8px; background:#fff; }
+  .cur-head { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  .cur-head b { font-family:var(--mono); }
+  .cur-pos { margin-left:auto; font-family:var(--mono); font-size:12px; color:var(--muted); }
+  .cur-query { font-family:var(--mono); font-size:11px; color:#334155; background:var(--panel-2); border-radius:5px; padding:4px 7px; margin:6px 0; word-break:break-all; }
+  .cur-row table { border-collapse:collapse; font-size:12px; width:100%; }
+  .cur-row td, .cur-row th { border:1px solid var(--line); padding:2px 7px; text-align:left; }
+  .cur-row th { background:var(--panel-2); color:var(--muted); font-weight:600; }
+  .cur-nav { display:flex; gap:5px; flex-wrap:wrap; align-items:center; margin-top:7px; }
+  .cur-nav button { border:1px solid var(--line); background:#fff; border-radius:6px; padding:3px 8px; font-size:12px; cursor:pointer; }
+  .cur-nav button:hover { border-color:var(--accent); color:var(--accent); }
+  .cur-nav input { width:52px; border:1px solid var(--line); border-radius:6px; padding:3px 6px; font-size:12px; font-family:var(--mono); }
+  .cur-msg { font-size:11px; color:var(--muted); margin-top:5px; }
+  .exec-row { display:flex; gap:8px; margin-top:12px; }
+  .sql { flex:1; font-family:var(--mono); font-size:13px; border:1px solid var(--line); border-radius:8px; padding:9px 10px; resize:vertical; min-height:42px; line-height:1.5; }
+  .sql:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); }
+  .run-btn { align-self:stretch; min-width:74px; }
+  .result { margin-top:10px; }
+  .result table { border-collapse:collapse; width:100%; font-size:12.5px; display:block; overflow-x:auto; }
+  .result th, .result td { border:1px solid var(--line); padding:5px 9px; text-align:left; white-space:nowrap; }
+  .result th { background:var(--panel-2); position:sticky; top:0; }
+  .result .null { color:#94a3b8; font-style:italic; }
+  .ok-msg { background:var(--green-soft); color:#14532d; border-radius:7px; padding:7px 10px; font-size:12.5px; }
+  .err-box { background:var(--red-soft); color:#991b1b; border:1px solid #fca5a5; border-radius:7px; padding:8px 10px; font-size:12.5px; font-family:var(--mono); white-space:pre-wrap; word-break:break-all; }
+  .elapsed { color:var(--muted); font-size:11px; margin-top:4px; font-family:var(--mono); }
+  aside { display:flex; flex-direction:column; gap:14px; position:sticky; top:14px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 14px; box-shadow:0 1px 3px rgba(15,23,42,.06); }
+  .panel h3 { margin:0 0 8px; font-size:14px; display:flex; align-items:center; gap:8px; }
+  .panel h3 .spacer { flex:1; }
+  #graph-svg svg { width:100%; height:auto; display:block; }
+  .graph-edge-label { font-size:9px; fill:#991b1b; font-family:var(--mono); }
+  .graph-node-text { font-size:11px; font-weight:700; fill:#fff; text-anchor:middle; font-family:var(--mono); }
+  .graph-node-sub { font-size:9px; fill:#cbd5e1; text-anchor:middle; font-family:var(--mono); }
+  .graph-legend { font-size:11px; color:var(--muted); margin-top:6px; line-height:1.7; }
+  .wait-list { font-size:12px; margin-top:6px; }
+  .wait-item { background:var(--red-soft); border:1px solid #fecaca; color:#991b1b; border-radius:6px; padding:4px 8px; margin-bottom:4px; font-family:var(--mono); }
+  .cat-table { width:100%; font-size:12px; border-collapse:collapse; margin-bottom:10px; }
+  .cat-table th,.cat-table td { border-bottom:1px solid var(--line); padding:3px 6px; text-align:left; }
+  .cat-table th { color:var(--muted); font-weight:600; }
+  .cat-title { font-weight:700; margin:8px 0 2px; font-family:var(--mono); font-size:13px; }
+  .cat-title .rows { color:var(--muted); font-weight:400; font-size:11px; }
+  .tag { display:inline-block; font-size:10px; padding:0 5px; border-radius:4px; margin-left:4px; }
+  .tag.pk { background:#fef3c7; color:#92400e; }
+  .tag.nn { background:#fee2e2; color:#991b1b; }
+  .tag.uq { background:#ede9fe; color:#6d28d9; }
+  .idx-line { font-family:var(--mono); font-size:11px; color:#334155; padding:1px 0; }
+  #bench-chart svg { width:100%; height:auto; }
+  .bench-legend { display:flex; flex-wrap:wrap; gap:4px 12px; font-size:11px; margin:6px 0; }
+  .bench-legend span { display:inline-flex; align-items:center; gap:4px; }
+  .bench-legend i { width:14px; height:3px; display:inline-block; border-radius:2px; }
+  table.bench { width:100%; font-size:11px; border-collapse:collapse; font-family:var(--mono); margin-top:6px; }
+  table.bench th,table.bench td { border-bottom:1px solid var(--line); padding:2px 4px; text-align:right; }
+  table.bench th:first-child,table.bench td:first-child { text-align:left; }
+  .note { font-size:11px; color:var(--muted); line-height:1.6; }
+  #toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:#0f172a; color:#fff; padding:10px 18px; border-radius:10px; font-size:13px; opacity:0; pointer-events:none; transition:opacity .25s; max-width:80vw; z-index:50; }
+  #toast.show { opacity:.95; }
+  .empty-hint { color:var(--muted); font-size:13px; text-align:center; padding:30px 10px; border:1px dashed var(--line); border-radius:12px; }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } aside { position:static; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>⚓ ShipDB 船籍续期 · 事务 / 保存点 / 游标 / 行锁 控制台</h1>
+    <div class="sub">Go 自研小型关系数据库内核（纯标准库）· 多会话同进程并发 · 固定种子船籍数据</div>
+  </div>
+  <div class="spacer"></div>
+  <div class="health"><span class="dot" id="health-dot"></span><span id="health-text">连接中…</span></div>
+  <button class="hbtn" id="btn-reseed" title="用固定种子重新载入 300 条船籍数据（会清空当前所有会话）">↻ 重置演示数据</button>
+  <button class="hbtn" id="btn-demo">🔗 锁等待演示</button>
+  <button class="hbtn primary" id="btn-new">＋ 新建会话窗口</button>
+</header>
+
+<div id="demo-bar">
+  <div><b>锁等待 guided demo：</b><span id="demo-status">准备中…</span></div>
+  <div class="db-log" id="demo-log"></div>
+  <div id="demo-actions"></div>
+</div>
+
+<main>
+  <section id="sessions-col">
+    <div class="col-head">
+      <h2>会话窗口（每个窗口一个并发会话，可各自输入语句）</h2>
+      <div class="spacer"></div>
+      <span class="muted" id="card-count"></span>
+    </div>
+    <div id="cards"></div>
+    <div class="empty-hint" id="empty-hint" style="display:none">还没有会话窗口，点击右上角「＋ 新建会话窗口」</div>
+  </section>
+
+  <aside>
+    <section class="panel">
+      <h3>🕸 锁等待图（谁在等谁）<span class="spacer"></span><span class="muted" id="graph-summary"></span></h3>
+      <div id="graph-svg"></div>
+      <div class="wait-list" id="wait-list"></div>
+      <div class="graph-legend">红点边 = 等待事务 → 持锁事务；节点橙色=语句执行中（可能在等锁），蓝色=事务中。<br>只读游标不加行锁；FOR UPDATE 游标读到哪行锁哪行。</div>
+    </section>
+
+    <section class="panel">
+      <h3>🗂 目录 / 索引 <span class="spacer"></span><button class="btn ghost sm" id="btn-catalog">刷新</button></h3>
+      <div id="catalog"><span class="muted">加载中…</span></div>
+    </section>
+
+    <section class="panel">
+      <h3>📈 保存点操作耗时 vs 保存点数量 <span class="spacer"></span><button class="btn sm" id="btn-bench">运行基准</button></h3>
+      <div id="bench-chart"><span class="muted">点击「运行基准」测量 200→16000 个保存点下的设/退/释放耗时（含笨办法整库复制对照）</span></div>
+      <div class="bench-legend" id="bench-legend"></div>
+      <div id="bench-table"></div>
+      <p class="note" id="bench-note"></p>
+    </section>
+  </aside>
+</main>
+
+<div id="toast"></div>
+
+<script>
+"use strict";
+/* ---------------- helpers ---------------- */
+const $ = (sel, root=document) => root.querySelector(sel);
+const $$ = (sel, root=document) => Array.from(root.querySelectorAll(sel));
+function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function fmtVal(v){
+  if (v === null || v === undefined) return '<span class="null">NULL</span>';
+  if (typeof v === "boolean") return `<span>${v?"true":"false"}</span>`;
+  return esc(String(v));
+}
+let toastTimer;
+function toast(msg, ms=2600){ const t=$("#toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove("show"), ms); }
+async function api(path, opts){
+  const r = await fetch(path, opts);
+  let body=null; try{ body=await r.json(); }catch(e){}
+  if(!r.ok){ throw new Error((body&&body.error)||(`HTTP ${r.status}`)); }
+  return body;
+}
+const apiExec = (id, sql) => api(`/api/sessions/${encodeURIComponent(id)}/exec`, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({sql})});
+
+/* ---------------- session cards ---------------- */
+const cards = new Map(); // id -> card object
+
+function cardSignature(st){
+  return JSON.stringify({tx:st.in_tx, tid:st.tx_id, sp:st.savepoints, lk:st.locks.map(l=>[l.resource,l.count,l.since_savepoint]),
+    cu:st.cursors.map(c=>[c.name,c.state,c.position,c.status,c.total,c.row_id,c.current_row,c.hold,c.for_update])});
+}
+
+function addCard(st, prefill){
+  const root = document.createElement("article");
+  root.className = "card";
+  root.dataset.id = st.id;
+  root.innerHTML = `
+    <div class="card-head">
+      <span class="sid">${esc(st.id)}</span>
+      <span class="badge auto badge-tx">自动提交</span>
+      <span class="muted sp-meta"></span>
+      <span class="spacer"></span>
+      <button class="icon-btn btn-close" title="关闭会话">✕</button>
+    </div>
+    <div class="card-body">
+      <div class="label">保存点层次（栈）</div>
+      <div class="sp-stack"></div>
+      <div class="label">持有行锁</div>
+      <div class="locks"></div>
+      <div class="label">打开的游标（位置 / 当前行）</div>
+      <div class="cursors"></div>
+      <div class="exec-row">
+        <textarea class="sql" rows="2" placeholder="输入一条 SQL，Ctrl/⌘+Enter 执行。例：BEGIN; SAVEPOINT sp1; DECLARE c SCROLL CURSOR FOR SELECT * FROM ships ORDER BY ship_id; OPEN c; FETCH NEXT FROM c;"></textarea>
+        <button class="btn run-btn">执行</button>
+      </div>
+      <div class="result"></div>
+    </div>`;
+  $("#cards").appendChild(root);
+  const card = {
+    id: st.id, root,
+    badge: $(".badge-tx", root), spMeta: $(".sp-meta", root),
+    spStack: $(".sp-stack", root), locks: $(".locks", root), cursors: $(".cursors", root),
+    sql: $(".sql", root), result: $(".result", root), runBtn: $(".run-btn", root),
+    busy:false, sig:null,
+  };
+  cards.set(st.id, card);
+  $("#empty-hint").style.display = "none";
+  $("#card-count").textContent = `共 ${cards.size} 个会话`;
+
+  $(".btn-close", root).addEventListener("click", async ()=>{
+    try{ await api(`/api/sessions/${encodeURIComponent(card.id)}`, {method:"DELETE"}); }catch(e){}
+    root.remove(); cards.delete(card.id);
+    $("#card-count").textContent = `共 ${cards.size} 个会话`;
+    if(cards.size===0) $("#empty-hint").style.display="block";
+    refreshGraph();
+  });
+  card.runBtn.addEventListener("click", ()=>runCard(card));
+  card.sql.addEventListener("keydown", e=>{
+    if((e.ctrlKey||e.metaKey) && e.key==="Enter"){ e.preventDefault(); runCard(card); }
+  });
+  root.addEventListener("click", e=>onCardClick(card, e));
+
+  renderCard(card, st);
+  if(prefill){ card.sql.value = prefill; }
+  return card;
+}
+
+function setBusy(card, busy){
+  card.busy = busy;
+  card.root.classList.toggle("busy", busy);
+  card.runBtn.disabled = busy;
+  card.runBtn.textContent = busy ? "…" : "执行";
+  card.badge.className = "badge " + (busy ? "busy" : (card._inTx ? "tx" : "auto"));
+  card.badge.textContent = busy ? "执行中（可能在等锁）" : (card._inTx ? `事务 #${card._txId}` : "自动提交");
+}
+
+function renderCard(card, st){
+  card._inTx = st.in_tx; card._txId = st.tx_id;
+  const sps = st.savepoints||[], lks = st.locks||[], cus = st.cursors||[];
+  const sig = cardSignature({...st, savepoints:sps, locks:lks, cursors:cus});
+  if(sig === card.sig && !card.busy) return;
+  card.sig = sig;
+  if(!card.busy){
+    card.badge.className = "badge " + (st.in_tx ? "tx" : "auto");
+    card.badge.textContent = st.in_tx ? `事务 #${st.tx_id}` : "自动提交";
+  }
+  card.spMeta.textContent = sps.length ? `${sps.length} 个保存点` : "";
+
+  // savepoint stack
+  if(!sps.length){
+    card.spStack.innerHTML = `<span class="muted">— 无保存点（SAVEPOINT 名称 建立层次）</span>`;
+  } else {
+    card.spStack.innerHTML = sps.map((sp,i)=>
+      `${i?'<span class="sp-arrow">›</span>':''}<span class="sp-chip" title="undo 水位=${sp.undo_len}，锁水位=${sp.lock_len}，深度=${sp.depth}"><b>${sp.depth}</b> ${esc(sp.name)}</span>`
+    ).join("");
+  }
+
+  // locks
+  if(!lks.length){
+    card.locks.innerHTML = `<span class="muted">— 无行锁（只读 SELECT / 只读游标不加锁）</span>`;
+  } else {
+    card.locks.innerHTML = lks.map(l=>
+      `<div class="lock-row">🔒 <b>${esc(l.resource)}</b> <span class="badge fu">${esc(l.mode||"X")}</span> ×${l.count}
+       <span class="since">${esc(l.since_savepoint||"")}</span></div>`).join("");
+  }
+
+  // cursors
+  if(!cus.length){
+    card.cursors.innerHTML = `<span class="muted">— 无打开的游标（DECLARE + OPEN）</span>`;
+  } else {
+    card.cursors.innerHTML = cus.map(renderCursor).join("");
+  }
+}
+
+function renderCursor(c){
+  const badges = [
+    c.hold ? `<span class="badge hold">WITH HOLD</span>` : `<span class="badge auto">NO HOLD</span>`,
+    c.for_update ? `<span class="badge fu">FOR UPDATE</span>` : `<span class="badge scroll">READ ONLY</span>`,
+    c.scroll ? `<span class="badge scroll">SCROLL</span>` : "",
+    `<span class="badge ${c.state==="open"?"tx":"auto"}">${esc(c.state)}</span>`,
+  ].join(" ");
+  let rowHtml = "";
+  if(c.status === "row" && c.current_row && c.columns && c.columns.length){
+    const head = c.columns.map(col=>`<th>${esc(col.name)}</th>`).join("");
+    const body = c.current_row.map(fmtVal).map(v=>`<td>${v}</td>`).join("");
+    rowHtml = `<div class="cur-row"><table><thead><tr>${head}</tr></thead><tbody><tr>${body}</tr></tbody></table></div>`;
+  } else if(c.last_message){
+    rowHtml = `<div class="cur-msg">${esc(c.last_message)}</div>`;
+  } else {
+    rowHtml = `<div class="cur-msg">状态：${esc(c.status)}，位置 ${c.position} / 共 ${c.total} 行</div>`;
+  }
+  const tableMatch = (c.query||"").match(/\bFROM\s+([A-Za-z_][\w]*)/i);
+  const tbl = tableMatch ? tableMatch[1] : "";
+  return `
+  <div class="cur" data-cursor="${esc(c.name)}" data-table="${esc(tbl)}">
+    <div class="cur-head"><b>⌖ ${esc(c.name)}</b> ${badges}
+      <span class="cur-pos">第 ${c.row_number}/${c.total} 行 · ${esc(c.status)}</span></div>
+    <div class="cur-query">${esc(c.query||"")}</div>
+    ${rowHtml}
+    <div class="cur-nav">
+      <button data-act="first" title="FETCH FIRST">⏮ 首行</button>
+      <button data-act="prior" title="FETCH PRIOR">◀ 上一行</button>
+      <button data-act="next" title="FETCH NEXT">下一行 ▶</button>
+      <button data-act="last" title="FETCH LAST">末行 ⏭</button>
+      <input class="abs-input" placeholder="行号" title="FETCH ABSOLUTE n（1 起；0=首行前；负数倒数）">
+      <button data-act="abs">跳到</button>
+      <input class="rel-input" placeholder="±n" title="FETCH RELATIVE n（相对当前位置）">
+      <button data-act="rel">前后跳</button>
+      <button data-act="close">CLOSE</button>
+      <button data-act="delrow" class="btn danger sm">删除当前行</button>
+      ${tbl==="ships" ? `<button data-act="renew" class="btn sm">续期当前船(+1年)</button>` : ""}
+    </div>
+  </div>`;
+}
+
+function onCardClick(card, e){
+  const btn = e.target.closest("button[data-act]");
+  if(!btn) return;
+  const curEl = e.target.closest(".cur");
+  const act = btn.dataset.act;
+  if(act === "close"){ const name=curEl.dataset.cursor; runCard(card, `CLOSE ${name}`); return; }
+  if(!curEl) return;
+  const name = curEl.dataset.cursor;
+  const tbl = curEl.dataset.table;
+  if(act==="first") return runCard(card, `FETCH FIRST FROM ${name}`);
+  if(act==="prior") return runCard(card, `FETCH PRIOR FROM ${name}`);
+  if(act==="next") return runCard(card, `FETCH NEXT FROM ${name}`);
+  if(act==="last") return runCard(card, `FETCH LAST FROM ${name}`);
+  if(act==="abs"){
+    const n = parseInt($(".abs-input", curEl).value, 10);
+    if(Number.isNaN(n)) return toast("请输入要跳到的行号（整数）");
+    return runCard(card, `FETCH ABSOLUTE ${n} FROM ${name}`);
+  }
+  if(act==="rel"){
+    const n = parseInt($(".rel-input", curEl).value, 10);
+    if(Number.isNaN(n)) return toast("请输入相对偏移（整数，负数向前）");
+    return runCard(card, `FETCH RELATIVE ${n} FROM ${name}`);
+  }
+  if(act==="delrow"){
+    if(!confirm(`确认通过 WHERE CURRENT OF ${name} 删除游标当前行？`)) return;
+    return runCard(card, `DELETE FROM ${tbl||"ships"} WHERE CURRENT OF ${name}`);
+  }
+  if(act==="renew"){
+    const d = new Date(); d.setFullYear(d.getFullYear()+1);
+    const iso = d.toISOString().slice(0,10);
+    return runCard(card, `UPDATE ships SET cert_expiry='${iso}', status='active' WHERE CURRENT OF ${name}`);
+  }
+}
+
+function renderResult(card, res){
+  const ms = (res.elapsed_ns||0)/1e6;
+  let html = "";
+  if(!res.ok){
+    html = `<div class="err-box"><b>[${esc(res.code||"ERROR")}]</b> ${esc(res.error||"")}<div class="elapsed">耗时 ${ms.toFixed(3)} ms</div></div>`;
+  } else {
+    let body = "";
+    if(res.columns && res.columns.length && res.rows && res.rows.length){
+      const head = res.columns.map(c=>`<th>${esc(c.name)}</th>`).join("");
+      const rows = res.rows.map(r=>"<tr>"+r.map(fmtVal).map(v=>`<td>${v}</td>`).join("")+"</tr>").join("");
+      body = `<table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`;
+    }
+    const meta = [];
+    if(res.message) meta.push(esc(res.message));
+    if(res.affected) meta.push(`影响行数=${res.affected}`);
+    if(res.index_used) meta.push(`索引=${esc(res.index_used)}`);
+    meta.push(`耗时 ${ms.toFixed(3)} ms`);
+    html = `<div class="ok-msg">${meta.join(" · ")}</div>${body}`;
+  }
+  card.result.innerHTML = html;
+}
+
+async function refreshCard(id){
+  try{ const st = await api(`/api/sessions/${encodeURIComponent(id)}`); const card=cards.get(id); if(card) renderCard(card, st); }catch(e){}
+}
+
+async function runCard(card, sqlOverride){
+  const sql = (sqlOverride ?? card.sql.value).trim();
+  if(!sql) return toast("请输入 SQL");
+  if(sqlOverride) card.sql.value = sql;
+  setBusy(card, true);
+  card.result.innerHTML = `<div class="muted">执行中…</div>`;
+  try{
+    const res = await apiExec(card.id, sql);
+    renderResult(card, res);
+    await refreshCard(card.id);
+    refreshGraph();
+  }catch(err){
+    card.result.innerHTML = `<div class="err-box"><b>[HTTP]</b> ${esc(err.message)}</div>`;
+  }finally{
+    setBusy(card, false);
+  }
+}
+
+/* ---------------- graph ---------------- */
+function renderGraph(g){
+  const box = $("#graph-svg");
+  const edges = g.edges||[];
+  $("#graph-summary").textContent = edges.length ? `${edges.length} 条等待边` : "无等待";
+  $("#wait-list").innerHTML = edges.length ? edges.map(e=>
+    `<div class="wait-item">${esc(e.waiter_session||("tx"+e.waiter_tx))} 等待 ${esc(e.holder_session||("tx"+e.holder_tx))} → ${esc(e.resource)}</div>`).join("") : `<span class="muted">所有锁请求立即满足</span>`;
+  const sess = g.sessions||[];
+  if(!sess.length){ box.innerHTML = `<div class="muted" style="padding:14px">暂无会话</div>`; return; }
+  const W=420, nodeR=30;
+  const H = Math.max(220, 120 + sess.length*70);
+  const cx=W/2, cy=H/2;
+  const pos = new Map();
+  sess.forEach((s,i)=>{
+    const ang = -Math.PI/2 + (sess.length===1?0:i*2*Math.PI/Math.max(2,sess.length));
+    const rad = sess.length===1?0:Math.min(150, 70+sess.length*26);
+    pos.set(s.id, {x:cx+Math.cos(ang)*rad, y:cy+Math.sin(ang)*rad});
+  });
+  let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
+    <defs><marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#dc2626"/></marker></defs>`;
+  // edges
+  edges.forEach(e=>{
+    const a = pos.get(e.holder_session) || pos.get(sess.find(s=>s.tx_id===e.holder_tx)?.id);
+    const b = pos.get(e.waiter_session) || pos.get(sess.find(s=>s.tx_id===e.waiter_tx)?.id);
+    if(!a||!b) return;
+    const dx=b.x-a.x, dy=b.y-a.y, len=Math.hypot(dx,dy)||1;
+    const ux=dx/len, uy=dy/len;
+    const x1=a.x+ux*nodeR, y1=a.y+uy*nodeR, x2=b.x-ux*(nodeR+4), y2=b.y-uy*(nodeR+4);
+    const mx=(x1+x2)/2, my=(y1+y2)/2;
+    svg += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#dc2626" stroke-width="2" marker-end="url(#arrow)" opacity="0.85"/>`;
+    svg += `<rect x="${(mx-46).toFixed(1)}" y="${(my-9).toFixed(1)}" width="92" height="16" rx="4" fill="#fff" stroke="#fecaca"/>`;
+    svg += `<text class="graph-edge-label" x="${mx.toFixed(1)}" y="${(my+3).toFixed(1)}" text-anchor="middle">${esc(e.resource)}</text>`;
+  });
+  // nodes
+  sess.forEach(s=>{
+    const p=pos.get(s.id);
+    const fill = s.busy ? "#ea580c" : (s.in_tx ? "#1d4ed8" : "#64748b");
+    svg += `<circle cx="${p.x}" cy="${p.y}" r="${nodeR}" fill="${fill}" opacity="0.95"/>`;
+    svg += `<text class="graph-node-text" x="${p.x}" y="${p.y-2}">${esc(s.id)}</text>`;
+    svg += `<text class="graph-node-sub" x="${p.x}" y="${p.y+12}">${s.in_tx?("tx#"+s.tx_id):"autocommit"}${s.busy?" · busy":""}</text>`;
+    const nLocks=(s.locks||[]).length, nCur=(s.cursors||[]).length;
+    svg += `<text class="graph-node-sub" x="${p.x}" y="${p.y+24}">锁${nLocks} 游标${nCur}</text>`;
+  });
+  svg += `</svg>`;
+  box.innerHTML = svg;
+  $("#health-dot").className = "dot" + (edges.length ? " wait" : "");
+  $("#health-text").textContent = `${sess.length} 会话 · ${edges.length} 等待边`;
+}
+
+async function refreshGraph(){
+  try{ const g = await api("/api/graph"); renderGraph(g);
+    // update card panels from graph payload (avoids N extra requests)
+    for(const st of g.sessions){ const card=cards.get(st.id); if(card) renderCard(card, st); }
+  }catch(e){ $("#health-text").textContent = "服务器连接失败"; $("#health-dot").className="dot wait"; }
+}
+
+/* ---------------- catalog ---------------- */
+async function loadCatalog(){
+  try{
+    const tables = await api("/api/catalog");
+    $("#catalog").innerHTML = tables.map(t=>`
+      <div class="cat-title">${esc(t.name)} <span class="rows">${t.rows} 行</span></div>
+      <table class="cat-table"><thead><tr><th>列</th><th>类型</th><th>约束</th></tr></thead><tbody>
+      ${t.columns.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.type)}</td><td>
+        ${c.pk?'<span class="tag pk">PK</span>':""}${c.not_null?'<span class="tag nn">NOT NULL</span>':""}${c.unique?'<span class="tag uq">UNIQUE</span>':""}${c.has_default?'<span class="tag">DEFAULT</span>':""}</td></tr>`).join("")}
+      </tbody></table>
+      ${t.indexes.length ? t.indexes.map(i=>`<div class="idx-line">${i.unique?"🔑":"📇"} ${esc(i.name)} (${i.columns.map(esc).join(", ")})${i.unique?" UNIQUE":""} · ${i.keys} 键</div>`).join("") : '<div class="muted">无索引</div>'}
+    `).join("") || '<span class="muted">没有表</span>';
+  }catch(e){ $("#catalog").innerHTML = `<span class="err-box">${esc(e.message)}</span>`; }
+}
+
+/* ---------------- benchmark chart ---------------- */
+const BENCH_SERIES = [
+  {key:"set_ns_per_op", label:"SAVEPOINT 真实 O(1)", color:"#2563eb"},
+  {key:"release_ns_per_op", label:"RELEASE 真实 O(1)", color:"#16a34a"},
+  {key:"rollback_ns", label:"ROLLBACK TO 首帧", color:"#9333ea"},
+  {key:"dumb_set_ns_per_op", label:"笨办法：每次整库深拷贝", color:"#dc2626"},
+  {key:"legacy_scan_ns", label:"旧实现：每次扫描全部保存点(模拟)", color:"#ea580c", dash:"6 4"},
+];
+function logChart(rep){
+  const pts = rep.points;
+  const W=460,H=260, ML=58, MR=14, MT=14, MB=34;
+  const iw=W-ML-MR, ih=H-MT-MB;
+  const xs = pts.map(p=>p.n);
+  const xMin=xs[0], xMax=xs[xs.length-1];
+  const allVals = BENCH_SERIES.flatMap(s=>pts.map(p=>p[s.key]).filter(v=>v>0));
+  let yMin=Math.min(...allVals), yMax=Math.max(...allVals);
+  yMin=Math.pow(10, Math.floor(Math.log10(yMin)));
+  yMax=Math.pow(10, Math.ceil(Math.log10(yMax)));
+  const l0=Math.log10(yMin), l1=Math.log10(yMax);
+  const X = n => ML + (xMax===xMin?iw/2:(n-xMin)/(xMax-xMin)*iw);
+  const Y = v => MT + ih - (Math.log10(Math.max(v,yMin))-l0)/(l1-l0)*ih;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">`;
+  // y grid (powers of ten)
+  for(let e=Math.round(l0); e<=Math.round(l1); e++){
+    const v=Math.pow(10,e), y=Y(v);
+    svg += `<line x1="${ML}" y1="${y}" x2="${W-MR}" y2="${y}" stroke="#e2e8f0"/>`;
+    const label = v>=1000 ? (v/1000)+"µs" : v+"ns";
+    svg += `<text x="${ML-6}" y="${y+3}" font-size="9" fill="#64748b" text-anchor="end" font-family="monospace">${label}</text>`;
+  }
+  // x ticks
+  xs.forEach(n=>{ const x=X(n); svg += `<line x1="${x}" y1="${MT+ih}" x2="${x}" y2="${MT+ih+4}" stroke="#94a3b8"/>`;
+    svg += `<text x="${x}" y="${H-12}" font-size="9" fill="#64748b" text-anchor="middle" font-family="monospace">${n>=1000?(n/1000)+"k":n}</text>`; });
+  svg += `<text x="${ML+iw/2}" y="${H-0}" font-size="10" fill="#64748b" text-anchor="middle">已有保存点数量 N</text>`;
+  BENCH_SERIES.forEach(s=>{
+    const d = pts.map((p,i)=>`${i?"L":"M"}${X(p.n).toFixed(1)},${Y(p[s.key]).toFixed(1)}`).join(" ");
+    svg += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2" ${s.dash?`stroke-dasharray="${s.dash}"`:""}/>`;
+    pts.forEach(p=>{ svg += `<circle cx="${X(p.n).toFixed(1)}" cy="${Y(p[s.key]).toFixed(1)}" r="2.6" fill="${s.color}"/>`; });
+  });
+  svg += `</svg>`;
+  $("#bench-chart").innerHTML = svg;
+  $("#bench-legend").innerHTML = BENCH_SERIES.map(s=>`<span><i style="background:${s.color};${s.dash?`background:repeating-linear-gradient(90deg,${s.color} 0 6px,transparent 6px 10px)`:""}"></i>${s.label}</span>`).join("");
+  $("#bench-note").textContent = rep.note||"";
+  $("#bench-table").innerHTML = `<table class="bench"><thead><tr><th>N</th>${BENCH_SERIES.map(s=>`<th>${s.label.split(" ")[0]}</th>`).join("")}</tr></thead><tbody>`+
+    pts.map(p=>`<tr><td>${p.n}</td><td>${p.set_ns_per_op.toFixed(0)}</td><td>${p.release_ns_per_op.toFixed(0)}</td><td>${p.rollback_ns}</td><td>${p.dumb_set_ns_per_op.toFixed(0)}</td><td>${p.legacy_scan_ns.toFixed(0)}</td></tr>`).join("")+`</tbody></table>`;
+}
+
+$("#btn-bench").addEventListener("click", async (e)=>{
+  const btn=e.currentTarget; btn.disabled=true; btn.textContent="测量中…";
+  $("#bench-chart").innerHTML = `<span class="muted">正在对 100…8000 个保存点计时（笨办法深拷贝需要几秒）…</span>`;
+  try{
+    const rep = await api("/api/bench/savepoints?counts=200,500,1000,2000,4000,8000,16000");
+    logChart(rep);
+  }catch(err){ $("#bench-chart").innerHTML = `<span class="err-box">基准失败: ${esc(err.message)}</span>`; }
+  finally{ btn.disabled=false; btn.textContent="运行基准"; }
+});
+
+/* ---------------- header actions ---------------- */
+$("#btn-new").addEventListener("click", async ()=>{
+  try{ const st = await api("/api/sessions",{method:"POST"}); addCard(st); toast(`已新建会话 ${st.id}`); }catch(e){ toast(e.message); }
+});
+$("#btn-catalog").addEventListener("click", loadCatalog);
+$("#btn-reseed").addEventListener("click", async ()=>{
+  if(!confirm("重置演示数据会重建引擎并关闭所有当前会话，继续？")) return;
+  try{
+    await api("/api/admin/reseed",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({seed:20261205,n:300})});
+    cards.forEach(c=>c.root.remove()); cards.clear();
+    $("#card-count").textContent="共 0 个会话";
+    $("#empty-hint").style.display="block";
+    toast("演示数据已重置为固定种子 300 条船");
+    await boot(true); loadCatalog();
+  }catch(e){ toast("重置失败: "+e.message); }
+});
+
+/* ---------------- guided lock-wait demo ---------------- */
+const demo = { active:false, A:null, B:null, bPromise:null };
+function demoLog(msg){ const el=$("#demo-log"); el.textContent += (el.textContent?"\n":"")+msg; }
+function demoStatus(msg){ $("#demo-status").textContent = msg; }
+function demoActions(html){ $("#demo-actions").innerHTML = html; }
+
+$("#btn-demo").addEventListener("click", async ()=>{
+  const bar=$("#demo-bar");
+  if(bar.style.display==="block"){ bar.style.display="none"; return; }
+  bar.style.display="block";
+  $("#demo-log").textContent=""; demoActions("");
+  if(demo.active) return;
+  demo.active = true;
+  try{
+    demoStatus("创建 A / B 两个会话…");
+    const a = await api("/api/sessions",{method:"POST"}); addCard(a); demo.A=a.id;
+    const b = await api("/api/sessions",{method:"POST"}); addCard(b); demo.B=b.id;
+    const cardA=cards.get(demo.A), cardB=cards.get(demo.B);
+    const step = async (card, sql, label)=>{ demoLog(`A: ${sql}`); await runCard(card, sql); };
+    await step(cardA, "CREATE TABLE IF NOT EXISTS demo_lock (id INTEGER PRIMARY KEY, v INTEGER)", "建表");
+    await step(cardA, "DELETE FROM demo_lock", "清空");
+    await step(cardA, "INSERT INTO demo_lock (id,v) VALUES (1,0),(2,0)", "造数");
+    await step(cardA, "BEGIN", "开事务");
+    await step(cardA, "UPDATE demo_lock SET v=10 WHERE id=1", "A 锁 row1（保存点之前）");
+    await step(cardA, "SAVEPOINT sp", "建保存点 sp");
+    await step(cardA, "DECLARE dca CURSOR FOR SELECT id,v FROM demo_lock WHERE id=2 FOR UPDATE", "声明 FOR UPDATE 游标");
+    await step(cardA, "OPEN dca", "打开游标");
+    await step(cardA, "FETCH NEXT FROM dca", "FETCH 锁住 row2（保存点之后）");
+    await runCard(cardB, "BEGIN");
+    demoStatus("B 正在执行 UPDATE demo_lock … WHERE id=2 —— 它会阻塞在 A 持有的 demo_lock:2 上。请看右侧等待图出现 B→A 红边。");
+    demoLog(`B: UPDATE demo_lock SET v=20 WHERE id=2 （阻塞中）`);
+    setBusy(cardB,true);
+    demo.bPromise = apiExec(demo.B, "UPDATE demo_lock SET v=20 WHERE id=2").then(res=>{
+      setBusy(cardB,false);
+      renderResult(cardB,res); refreshCard(demo.B); refreshGraph();
+      if(res.ok){ demoLog("B 的 UPDATE 已获得锁并执行（待 COMMIT）"); return apiExec(demo.B,"COMMIT"); }
+      demoLog(`B 的 UPDATE 失败: [${res.code}] ${res.error}`);
+      return res;
+    }).then(rc=>{ if(rc&&rc.ok){ demoLog("B: COMMIT 完成，row2 = 20"); } return rc; })
+      .catch(err=>{ setBusy(cardB,false); demoLog("B 请求异常: "+err.message); });
+    // Give the waiter a moment to register, then expose the release button.
+    setTimeout(()=>{
+      demoStatus("现在点下面按钮，让 A 回退到保存点 sp：sp 之后取得的 row2 锁会立即释放，B 得以继续；sp 之前的 row1 锁仍由 A 持有。");
+      demoActions(`<button class="btn" id="demo-rollback">A 执行 ROLLBACK TO SAVEPOINT sp（释放 sp 之后的锁）</button>
+                   <button class="btn ghost" id="demo-commit" disabled>A 执行 COMMIT（释放 row1）</button>`);
+      $("#demo-rollback").addEventListener("click", async ()=>{
+        $("#demo-rollback").disabled=true;
+        await runCard(cardA, "ROLLBACK TO SAVEPOINT sp");
+        demoLog("A: ROLLBACK TO SAVEPOINT sp 完成");
+        const rc = await Promise.race([demo.bPromise, new Promise(r=>setTimeout(()=>r({__timeout:true}),8000))]);
+        if(rc&&rc.__timeout){ demoStatus("B 仍未继续？请查看图与锁列表。"); $("#demo-rollback").disabled=false; return; }
+        demoStatus("✅ row2 锁已随保存点回退释放，B 已继续并提交。注意 A 仍持有 row1（sp 之前的锁），可点第二个按钮 COMMIT。");
+        $("#demo-commit").disabled=false;
+        toast("保存点回退已释放后加的锁，等待会话继续");
+      });
+      $("#demo-commit").addEventListener("click", async ()=>{
+        $("#demo-commit").disabled=true;
+        await runCard(cardA, "COMMIT");
+        demoLog("A: COMMIT 完成，row1 锁释放；可在 A 窗口验证 SELECT。");
+        demoStatus("演示完成：保存点只释放其后取得的锁；之前持有的锁保留到事务结束。");
+      });
+    }, 600);
+  }catch(err){
+    demoStatus("演示出错: "+err.message);
+    demoLog(err.stack||String(err));
+    demo.active=false;
+  }
+});
+
+/* ---------------- boot ---------------- */
+async function boot(withSample){
+  try{
+    const h = await api("/api/health");
+    $("#health-text").textContent = "ShipDB 内核就绪";
+  }catch(e){ $("#health-text").textContent="后端未启动"; }
+  refreshGraph();
+  loadCatalog();
+  const list = await api("/api/sessions").catch(()=>[]);
+  if(list && list.length){
+    list.forEach(st=>addCard(st));
+  } else {
+    const st = await api("/api/sessions",{method:"POST"});
+    const card = addCard(st, "SELECT ship_id, name, flag, cert_expiry, tonnage, status FROM ships ORDER BY ship_id LIMIT 12");
+    if(withSample !== false){ await runCard(card, card.sql.value); }
+  }
+  setInterval(refreshGraph, 1000);
+  setInterval(loadCatalog, 5000);
+}
+boot(true);
+</script>
+</body>
+</html>
